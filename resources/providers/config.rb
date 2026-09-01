@@ -20,6 +20,20 @@ action :add_ftp do
     action :install
   end
 
+  # Base RHEL/Rocky SELinux policy already labels port 21 as ftp_port_t,
+  # but the custom passive range isn't covered by default -- vsftpd would
+  # be denied binding to it under enforcing/permissive SELinux otherwise.
+  dnf_package 'policycoreutils-python-utils' do
+    action :install
+    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
+  end
+
+  execute 'label ftp passive port range for selinux' do
+    command "semanage port -a -t ftp_port_t -p tcp #{new_resource.ftp_pasv_min_port}-#{new_resource.ftp_pasv_max_port}"
+    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
+    not_if "semanage port -l | grep -q '#{new_resource.ftp_pasv_min_port}-#{new_resource.ftp_pasv_max_port}'"
+  end
+
   group ftp_group do
     action :create
   end
@@ -143,6 +157,12 @@ action :remove_ftp do
 
   group ftp_group do
     action :remove
+  end
+
+  execute 'unlabel ftp passive port range for selinux' do
+    command "semanage port -d -t ftp_port_t -p tcp #{new_resource.ftp_pasv_min_port}-#{new_resource.ftp_pasv_max_port}"
+    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
+    only_if "semanage port -l | grep -q '#{new_resource.ftp_pasv_min_port}-#{new_resource.ftp_pasv_max_port}'"
   end
 
   Chef::Log.info('FTP backup-transfer server has been stopped and cleaned up')
