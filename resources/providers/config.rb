@@ -1,3 +1,4 @@
+require 'json'
 require 'shellwords'
 
 # Cookbook:: rb-backup-transfer
@@ -8,34 +9,65 @@ require 'shellwords'
 # device pushes its running/startup config here, and redborder-webui reads
 # it back as an FTP/TFTP client.
 
+MANAGED_FTP_ACCOUNTS_FILE = '/etc/vsftpd/rb_backup_accounts.json'.freeze
+
 action :add_ftp do
-  ftp_user = new_resource.ftp_user
-  ftp_password = new_resource.ftp_password
+  ftp_accounts = new_resource.ftp_accounts
+  ftp_group = new_resource.ftp_group
   ftp_upload_dir = new_resource.ftp_upload_dir
 
   dnf_package 'vsftpd' do
     action :install
   end
 
-  execute 'create_ftp_backup_user' do
-    command "/usr/sbin/useradd -r -s /sbin/nologin #{Shellwords.escape(ftp_user)}"
-    ignore_failure true
-    not_if "getent passwd #{Shellwords.escape(ftp_user)}"
+  group ftp_group do
+    action :create
   end
 
-  # ftp_password comes from the "passwords"/"ftp" data bag: build the
-  # chpasswd input with Shellwords rather than embedding it inside a
-  # quoted shell string, since a password containing a "'" would otherwise
-  # break out of the quoting.
-  execute 'set_ftp_backup_user_password' do
-    command "echo #{Shellwords.escape("#{ftp_user}:#{ftp_password}")} | chpasswd"
-    sensitive true
-    not_if { ftp_password.nil? || ftp_password.empty? }
+  # Reconciliation: any account we previously created that's no longer in
+  # ftp_accounts (e.g. its AccountKey was deleted in redborder-webui) gets
+  # its system user removed, so access is actually revoked rather than just
+  # unused client-side.
+  previously_managed = ::File.exist?(MANAGED_FTP_ACCOUNTS_FILE) ? JSON.parse(::File.read(MANAGED_FTP_ACCOUNTS_FILE)) : []
+  stale_users = previously_managed - ftp_accounts.keys
+
+  stale_users.each do |username|
+    execute "delete_ftp_backup_user_#{username}" do
+      command "/usr/sbin/userdel #{Shellwords.escape(username)}"
+      ignore_failure true
+      only_if "getent passwd #{Shellwords.escape(username)}"
+    end
+  end
+
+  ftp_accounts.each do |username, password|
+    execute "create_ftp_backup_user_#{username}" do
+      command "/usr/sbin/useradd -r -s /sbin/nologin -g #{Shellwords.escape(ftp_group)} #{Shellwords.escape(username)}"
+      ignore_failure true
+      not_if "getent passwd #{Shellwords.escape(username)}"
+    end
+
+    # password comes from the "passwords"/"ftp" data bag's accounts map:
+    # build the chpasswd input with Shellwords rather than embedding it
+    # inside a quoted shell string, since a password containing a "'"
+    # would otherwise break out of the quoting.
+    execute "set_ftp_backup_user_password_#{username}" do
+      command "echo #{Shellwords.escape("#{username}:#{password}")} | chpasswd"
+      sensitive true
+      not_if { password.nil? || password.to_s.empty? }
+    end
+  end
+
+  file MANAGED_FTP_ACCOUNTS_FILE do
+    content ftp_accounts.keys.to_json
+    owner 'root'
+    group 'root'
+    mode '0600'
   end
 
   # vsftpd refuses to chroot a user into a directory that user can write
   # to, so the chroot root stays root-owned and uploads land in a writable
-  # subdirectory underneath it.
+  # subdirectory underneath it, shared (via ftp_group, setgid) across every
+  # account so files stay accessible regardless of which account wrote them.
   directory ftp_upload_dir do
     owner 'root'
     group 'root'
@@ -44,9 +76,10 @@ action :add_ftp do
   end
 
   directory "#{ftp_upload_dir}/incoming" do
-    owner ftp_user
-    group ftp_user
-    mode '0770'
+    owner 'root'
+    group ftp_group
+    mode '2770'
+    recursive true
   end
 
   template '/etc/vsftpd/vsftpd.conf' do
@@ -71,11 +104,11 @@ action :add_ftp do
     action [:start, :enable]
   end
 
-  Chef::Log.info('FTP backup-transfer server has been configured')
+  Chef::Log.info("FTP backup-transfer server has been configured with #{ftp_accounts.size} account(s)")
 end
 
 action :remove_ftp do
-  ftp_user = new_resource.ftp_user
+  ftp_group = new_resource.ftp_group
   ftp_upload_dir = new_resource.ftp_upload_dir
 
   service 'vsftpd' do
@@ -94,10 +127,22 @@ action :remove_ftp do
     action :delete
   end
 
-  execute 'delete_ftp_backup_user' do
-    command "/usr/sbin/userdel #{Shellwords.escape(ftp_user)}"
-    ignore_failure true
-    only_if "getent passwd #{Shellwords.escape(ftp_user)}"
+  if ::File.exist?(MANAGED_FTP_ACCOUNTS_FILE)
+    JSON.parse(::File.read(MANAGED_FTP_ACCOUNTS_FILE)).each do |username|
+      execute "delete_ftp_backup_user_#{username}" do
+        command "/usr/sbin/userdel #{Shellwords.escape(username)}"
+        ignore_failure true
+        only_if "getent passwd #{Shellwords.escape(username)}"
+      end
+    end
+  end
+
+  file MANAGED_FTP_ACCOUNTS_FILE do
+    action :delete
+  end
+
+  group ftp_group do
+    action :remove
   end
 
   Chef::Log.info('FTP backup-transfer server has been stopped and cleaned up')

@@ -27,11 +27,15 @@ back as a client.
 
 ## Usage
 
-Provides the `rb_backup_transfer_config` resource, consumed by `rb-manager::configure`:
+Provides the `rb_backup_transfer_config` resource, consumed by `rb-manager::configure`.
+`ftp_accounts` is a `{username => password}` map -- one vsftpd system account is
+created per entry, all chrooted into the same upload directory. In redborder,
+this comes from every `transfer_ftp` AccountKey in redborder-webui, synced to
+the `passwords`/`ftp` data bag's `accounts` field.
 
 ```ruby
 rb_backup_transfer_config 'Configure FTP backup transfer' do
-  ftp_password ftp_secrets['ftp_password']
+  ftp_accounts ftp_secrets['accounts'] || {}
   action(manager_services['ftp'] ? :add_ftp : :remove_ftp)
 end
 
