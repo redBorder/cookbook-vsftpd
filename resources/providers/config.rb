@@ -15,7 +15,7 @@ action :add_ftp do
     ftp_upload_dir = new_resource.ftp_upload_dir
 
     dnf_package 'vsftpd' do
-      action :upgrade
+      action :install
     end
 
     execute 'create_ftp_backup_user' do
@@ -98,7 +98,7 @@ action :add_tftp do
     tftp_directory = new_resource.tftp_directory
 
     dnf_package 'tftp-server' do
-      action :upgrade
+      action :install
     end
 
     directory tftp_directory do
