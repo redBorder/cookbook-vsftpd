@@ -1,0 +1,21 @@
+# This file is managed by Chef (cookbook-rb-backup-transfer).
+# Manual changes will be overwritten on the next chef-client run.
+
+listen=YES
+listen_ipv6=NO
+
+anonymous_enable=NO
+local_enable=YES
+write_enable=YES
+
+chroot_local_user=YES
+local_root=<%= @chroot_dir %>
+allow_writeable_chroot=NO
+
+pasv_enable=YES
+pasv_min_port=<%= @pasv_min_port %>
+pasv_max_port=<%= @pasv_max_port %>
+
+listen_port=<%= @port %>
+
+xferlog_enable=YES

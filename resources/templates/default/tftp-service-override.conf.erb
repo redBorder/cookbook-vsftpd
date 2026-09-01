@@ -1,0 +1,8 @@
+# This file is managed by Chef (cookbook-rb-backup-transfer).
+# Manual changes will be overwritten on the next chef-client run.
+#
+# Adds -c (allow file creation) so a device's "copy running-config
+# tftp://..." (a write request) is accepted instead of refused.
+[Service]
+ExecStart=
+ExecStart=/usr/sbin/in.tftpd -s -c <%= @directory %>
