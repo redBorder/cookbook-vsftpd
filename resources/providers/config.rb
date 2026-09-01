@@ -104,7 +104,7 @@ action :add_tftp do
     directory tftp_directory do
       owner 'nobody'
       group 'nobody'
-      mode '0777'
+      mode '0770'
       recursive true
     end
 
