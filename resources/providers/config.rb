@@ -75,6 +75,9 @@ action :add_ftp do
 end
 
 action :remove_ftp do
+  ftp_user = new_resource.ftp_user
+  ftp_upload_dir = new_resource.ftp_upload_dir
+
   service 'vsftpd' do
     service_name 'vsftpd'
     ignore_failure true
@@ -82,7 +85,22 @@ action :remove_ftp do
     action [:stop, :disable]
   end
 
-  Chef::Log.info('FTP backup-transfer server has been stopped')
+  file '/etc/vsftpd/vsftpd.conf' do
+    action :delete
+  end
+
+  directory ftp_upload_dir do
+    recursive true
+    action :delete
+  end
+
+  execute 'delete_ftp_backup_user' do
+    command "/usr/sbin/userdel #{Shellwords.escape(ftp_user)}"
+    ignore_failure true
+    only_if "getent passwd #{Shellwords.escape(ftp_user)}"
+  end
+
+  Chef::Log.info('FTP backup-transfer server has been stopped and cleaned up')
 end
 
 action :add_tftp do
@@ -130,6 +148,8 @@ action :add_tftp do
 end
 
 action :remove_tftp do
+  tftp_directory = new_resource.tftp_directory
+
   service 'tftp.socket' do
     service_name 'tftp.socket'
     ignore_failure true
@@ -137,5 +157,21 @@ action :remove_tftp do
     action [:stop, :disable]
   end
 
-  Chef::Log.info('TFTP backup-transfer server has been stopped')
+  directory '/etc/systemd/system/tftp@.service.d' do
+    recursive true
+    action :delete
+    notifies :run, 'execute[reload systemd for tftp]', :immediately
+  end
+
+  execute 'reload systemd for tftp' do
+    command 'systemctl daemon-reload'
+    action :nothing
+  end
+
+  directory tftp_directory do
+    recursive true
+    action :delete
+  end
+
+  Chef::Log.info('TFTP backup-transfer server has been stopped and cleaned up')
 end
