@@ -105,6 +105,28 @@ action :add_ftp do
     recursive true
   end
 
+  # Base SELinux policy labels arbitrary directories under /var/ftp as
+  # public_content_t (read-only) -- vsftpd refuses to write there even with
+  # correct DAC permissions until relabeled public_content_rw_t, and even
+  # then local (non-anonymous) users still need ftpd_anon_write on for
+  # writes to a public_content_rw_t directory to be allowed.
+  execute 'label ftp upload dir for selinux' do
+    command "semanage fcontext -a -t public_content_rw_t '#{ftp_upload_dir}/incoming(/.*)?'"
+    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
+    not_if "semanage fcontext -l | grep -q '#{ftp_upload_dir}/incoming(/.*)?'"
+  end
+
+  execute 'apply selinux label to ftp upload dir' do
+    command "restorecon -R '#{ftp_upload_dir}/incoming'"
+    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
+  end
+
+  execute 'allow local ftp users to write to public_content_rw_t' do
+    command 'setsebool -P ftpd_anon_write on'
+    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
+    not_if "getsebool ftpd_anon_write | grep -q ' on$'"
+  end
+
   template '/etc/vsftpd/vsftpd.conf' do
     source 'vsftpd.conf.erb'
     owner 'root'
