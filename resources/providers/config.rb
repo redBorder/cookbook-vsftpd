@@ -34,6 +34,15 @@ action :add_ftp do
     not_if "semanage port -l | grep -q '#{new_resource.ftp_pasv_min_port}-#{new_resource.ftp_pasv_max_port}'"
   end
 
+  # vsftpd's default PAM stack (auth required pam_shells.so) rejects any
+  # login whose shell isn't listed in /etc/shells, even with the right
+  # password. /sbin/nologin still fully blocks interactive/SSH access --
+  # it just also needs to be recognized here for PAM's FTP auth to pass.
+  execute 'allow nologin shell for FTP-only accounts' do
+    command 'echo /sbin/nologin >> /etc/shells'
+    not_if 'grep -qx /sbin/nologin /etc/shells'
+  end
+
   group ftp_group do
     action :create
   end
