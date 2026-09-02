@@ -206,14 +206,21 @@ action :add_tftp do
     action :install
   end
 
+  # Leave ownership/mode alone: the tftp-server package creates this
+  # directory as root:root, and in.tftpd's "-s" (secure/chroot) startup
+  # check refuses to serve out of a directory it doesn't consider safely
+  # root-owned, exiting immediately with EX_NOINPUT (confirmed live: it
+  # failed to start once this was chowned to nobody:nobody). The daemon
+  # itself runs as root (no User= in the systemd unit), so DAC permissions
+  # here don't gate its own read/write access anyway.
   directory tftp_directory do
-    owner 'nobody'
-    group 'nobody'
-    mode '0770'
     recursive true
   end
 
-  directory '/etc/systemd/system/tftp@.service.d' do
+  # NOTE: the live unit triggered by tftp.socket is the plain "tftp.service"
+  # (Accept=no in the shipped socket unit), not a templated "tftp@.service"
+  # instance -- a drop-in under tftp@.service.d/ silently never applies.
+  directory '/etc/systemd/system/tftp.service.d' do
     recursive true
   end
 
@@ -221,16 +228,26 @@ action :add_tftp do
   # upload), so a plain "get" works out of the box but a device's "copy
   # running-config tftp://..." (a write request) is refused until this
   # drop-in adds it.
-  template '/etc/systemd/system/tftp@.service.d/override.conf' do
+  template '/etc/systemd/system/tftp.service.d/override.conf' do
     source 'tftp-service-override.conf.erb'
     cookbook 'rb-backup-transfer'
     variables(directory: tftp_directory)
     notifies :run, 'execute[reload systemd for tftp]', :immediately
+    notifies :restart, 'service[tftp.socket]', :immediately
   end
 
   execute 'reload systemd for tftp' do
     command 'systemctl daemon-reload'
     action :nothing
+  end
+
+  # tftp.service is socket-activated on demand; a prior failed start (e.g.
+  # from the directory-ownership bug above) leaves it in a "failed" state
+  # that systemd won't retry on its own without a reset, so clear that
+  # unconditionally before (re)starting the socket.
+  execute 'reset failed tftp.service state' do
+    command 'systemctl reset-failed tftp.service'
+    ignore_failure true
   end
 
   service 'tftp.socket' do
@@ -253,7 +270,7 @@ action :remove_tftp do
     action [:stop, :disable]
   end
 
-  directory '/etc/systemd/system/tftp@.service.d' do
+  directory '/etc/systemd/system/tftp.service.d' do
     recursive true
     action :delete
     notifies :run, 'execute[reload systemd for tftp]', :immediately
