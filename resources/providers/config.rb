@@ -63,10 +63,19 @@ action :add_ftp do
   end
 
   ftp_accounts.each do |username, password|
-    execute "create_ftp_backup_user_#{username}" do
-      command "/usr/sbin/useradd -r -s /sbin/nologin -g #{Shellwords.escape(ftp_group)} #{Shellwords.escape(username)}"
-      ignore_failure true
-      not_if "getent passwd #{Shellwords.escape(username)}"
+    # vsftpd does an initial chdir() into the account's real home directory
+    # as part of login, before it ever applies local_root/chroot below --
+    # if that path doesn't exist on disk, login fails immediately with
+    # "500 OOPS: cannot change directory:<home>", regardless of local_root.
+    # Point home at ftp_upload_dir itself (already guaranteed to exist,
+    # see the directory resource below) instead of creating an unused
+    # /home/<username> that plain useradd -r never actually creates.
+    user username do
+      gid ftp_group
+      system true
+      shell '/sbin/nologin'
+      home ftp_upload_dir
+      manage_home false
     end
 
     # password comes from the "passwords"/"ftp" data bag's accounts map:
