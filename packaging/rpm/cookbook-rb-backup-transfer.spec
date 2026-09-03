@@ -9,7 +9,7 @@ Source0: %{name}-%{version}.tar.gz
 
 Requires: dos2unix
 
-Summary: rb-backup-transfer cookbook to install and configure FTP/TFTP config-backup transfer servers in redborder environments
+Summary: rb-backup-transfer cookbook to install and configure an FTP config-backup transfer server in redborder environments
 %description
 %{summary}
 
