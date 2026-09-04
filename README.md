@@ -12,10 +12,9 @@
 [license-shield]: https://img.shields.io/badge/license-AGPLv3-blue.svg
 [license-url]: https://github.com/cookbook-rb-backup-transfer/blob/HEAD/LICENSE
 
-Chef cookbook to install and configure vsftpd (FTP) and tftp-server (TFTP) as config-backup
-transfer targets in redborder environments. redborder-webui's BackupPolicy feature pushes a
-network device's running/startup config to whichever of these is enabled here, then reads it
-back as a client.
+Chef cookbook to install and configure vsftpd (FTP) as a config-backup transfer target in
+redborder environments. redborder-webui's BackupPolicy feature pushes a network device's
+running/startup config here, then reads it back as an FTP client.
 
 ### Platforms
 
@@ -37,10 +36,6 @@ the `passwords`/`ftp` data bag's `accounts` field.
 rb_backup_transfer_config 'Configure FTP backup transfer' do
   ftp_accounts ftp_secrets['accounts'] || {}
   action(manager_services['ftp'] ? :add_ftp : :remove_ftp)
-end
-
-rb_backup_transfer_config 'Configure TFTP backup transfer' do
-  action(manager_services['tftp'] ? :add_tftp : :remove_tftp)
 end
 ```
 
