@@ -20,20 +20,6 @@ action :add_ftp do
     action :install
   end
 
-  # Base RHEL/Rocky SELinux policy already labels port 21 as ftp_port_t,
-  # but the custom passive range isn't covered by default -- vsftpd would
-  # be denied binding to it under enforcing/permissive SELinux otherwise.
-  dnf_package 'policycoreutils-python-utils' do
-    action :install
-    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
-  end
-
-  execute 'label ftp passive port range for selinux' do
-    command "semanage port -a -t ftp_port_t -p tcp #{new_resource.ftp_pasv_min_port}-#{new_resource.ftp_pasv_max_port}"
-    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
-    not_if "semanage port -l | grep -q '#{new_resource.ftp_pasv_min_port}-#{new_resource.ftp_pasv_max_port}'"
-  end
-
   # vsftpd's default PAM stack (auth required pam_shells.so) rejects any
   # login whose shell isn't listed in /etc/shells, even with the right
   # password. /sbin/nologin still fully blocks interactive/SSH access --
@@ -114,27 +100,9 @@ action :add_ftp do
     recursive true
   end
 
-  # Base SELinux policy labels arbitrary directories under /var/ftp as
-  # public_content_t (read-only) -- vsftpd refuses to write there even with
-  # correct DAC permissions until relabeled public_content_rw_t, and even
-  # then local (non-anonymous) users still need ftpd_anon_write on for
-  # writes to a public_content_rw_t directory to be allowed.
-  execute 'label ftp upload dir for selinux' do
-    command "semanage fcontext -a -t public_content_rw_t '#{ftp_upload_dir}/incoming(/.*)?'"
-    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
-    not_if "semanage fcontext -l | grep -q '#{ftp_upload_dir}/incoming(/.*)?'"
-  end
-
-  execute 'apply selinux label to ftp upload dir' do
-    command "restorecon -R '#{ftp_upload_dir}/incoming'"
-    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
-  end
-
-  execute 'allow local ftp users to write to public_content_rw_t' do
-    command 'setsebool -P ftpd_anon_write on'
-    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
-    not_if "getsebool ftpd_anon_write | grep -q ' on$'"
-  end
+  # SELinux port labeling and fcontext for this directory (public_content_t
+  # -> public_content_rw_t, ftpd_anon_write) are handled by rb_selinux_config
+  # (cookbook-rb-selinux), driven by manager_services['ftp'].
 
   template '/etc/vsftpd/vsftpd.conf' do
     source 'vsftpd.conf.erb'
@@ -197,12 +165,6 @@ action :remove_ftp do
 
   group ftp_group do
     action :remove
-  end
-
-  execute 'unlabel ftp passive port range for selinux' do
-    command "semanage port -d -t ftp_port_t -p tcp #{new_resource.ftp_pasv_min_port}-#{new_resource.ftp_pasv_max_port}"
-    only_if { shell_out('getenforce').stdout.chomp != 'Disabled' }
-    only_if "semanage port -l | grep -q '#{new_resource.ftp_pasv_min_port}-#{new_resource.ftp_pasv_max_port}'"
   end
 
   Chef::Log.info('FTP backup-transfer server has been stopped and cleaned up')
