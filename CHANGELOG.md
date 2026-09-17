@@ -1,2 +1,2 @@
-cookbook-rb-backup-transfer CHANGELOG
+cookbook-vsftpd CHANGELOG
 ===============

@@ -1,16 +1,16 @@
-# cookbook-rb-backup-transfer
+# cookbook-vsftpd
 
 [![Build Status][build-shield]][build-url]
 [![Linters][linters-shield]][linters-url]
 [![License][license-shield]][license-url]
 
 <!-- Badges -->
-[build-shield]: https://github.com/redBorder/cookbook-rb-backup-transfer/actions/workflows/rpm.yml/badge.svg?branch=master
-[build-url]: https://github.com/redBorder/cookbook-rb-backup-transfer/actions/workflows/rpm.yml?query=branch%3Amaster
-[linters-shield]: https://github.com/redBorder/cookbook-rb-backup-transfer/actions/workflows/lint.yml/badge.svg?event=push
-[linters-url]: https://github.com/redBorder/cookbook-rb-backup-transfer/actions/workflows/lint.yml
+[build-shield]: https://github.com/redBorder/cookbook-vsftpd/actions/workflows/rpm.yml/badge.svg?branch=master
+[build-url]: https://github.com/redBorder/cookbook-vsftpd/actions/workflows/rpm.yml?query=branch%3Amaster
+[linters-shield]: https://github.com/redBorder/cookbook-vsftpd/actions/workflows/lint.yml/badge.svg?event=push
+[linters-url]: https://github.com/redBorder/cookbook-vsftpd/actions/workflows/lint.yml
 [license-shield]: https://img.shields.io/badge/license-AGPLv3-blue.svg
-[license-url]: https://github.com/cookbook-rb-backup-transfer/blob/HEAD/LICENSE
+[license-url]: https://github.com/cookbook-vsftpd/blob/HEAD/LICENSE
 
 Chef cookbook to install and configure vsftpd (FTP) as a config-backup transfer target in
 redborder environments. redborder-webui's BackupPolicy feature pushes a network device's
@@ -26,14 +26,14 @@ running/startup config here, then reads it back as an FTP client.
 
 ## Usage
 
-Provides the `rb_backup_transfer_config` resource, consumed by `rb-manager::configure`.
+Provides the `vsftpd_config` resource, consumed by `rb-manager::configure`.
 `ftp_accounts` is a `{username => password}` map -- one vsftpd system account is
 created per entry, all chrooted into the same upload directory. In redborder,
 this comes from every `transfer_ftp` AccountKey in redborder-webui, synced to
 the `passwords`/`ftp` data bag's `accounts` field.
 
 ```ruby
-rb_backup_transfer_config 'Configure FTP backup transfer' do
+vsftpd_config 'Configure FTP backup transfer' do
   ftp_accounts ftp_secrets['accounts'] || {}
   action(manager_services['ftp'] ? :add_ftp : :remove_ftp)
 end

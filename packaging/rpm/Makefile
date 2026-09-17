@@ -1,4 +1,4 @@
-PACKAGE_NAME?=	cookbook-rb-backup-transfer
+PACKAGE_NAME?=	cookbook-vsftpd
 
 VERSION?=	$(shell git describe --abbrev=6 --tags HEAD --always | sed 's/-/_/g')
 

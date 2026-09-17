@@ -1,4 +1,4 @@
-# Cookbook:: rb-backup-transfer
+# Cookbook:: vsftpd
 # Resource:: config
 
 actions :add_ftp, :remove_ftp

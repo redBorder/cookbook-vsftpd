@@ -1,7 +1,7 @@
 require 'json'
 require 'shellwords'
 
-# Cookbook:: rb-backup-transfer
+# Cookbook:: vsftpd
 # Provider:: config
 #
 # Installs vsftpd as the config-backup transfer target for
@@ -141,7 +141,7 @@ action :add_ftp do
     owner 'root'
     group 'root'
     mode '0600'
-    cookbook 'rb-backup-transfer'
+    cookbook 'vsftpd'
     variables(
       port: new_resource.ftp_port,
       pasv_min_port: new_resource.ftp_pasv_min_port,
