@@ -8,11 +8,19 @@ require 'shellwords'
 # redborder-webui's BackupPolicy (transfer_method: 'ftp'): a network
 # device pushes its running/startup config here, and redborder-webui reads
 # it back as an FTP client.
+#
+# Only the persistent scaffolding lives here (package, group, chroot
+# directories, vsftpd.conf, service) -- the FTP accounts themselves are
+# NOT Chef-managed. redborder-webui provisions a short-lived Linux account
+# per backup/rollback job directly over SSH and deletes it right after
+# (see Redborder::EphemeralFtpAccount), since a Chef data-bag change only
+# takes effect on this manager's next chef-client convergence -- minutes
+# away, far too slow for a single job's ~20s window. Any such account
+# must still land in ftp_group/ftp_upload_dir below to work.
 
 MANAGED_FTP_ACCOUNTS_FILE = '/etc/vsftpd/rb_backup_accounts.json'.freeze
 
 action :add_ftp do
-  ftp_accounts = new_resource.ftp_accounts
   ftp_group = new_resource.ftp_group
   ftp_upload_dir = new_resource.ftp_upload_dir
 
@@ -33,53 +41,22 @@ action :add_ftp do
     action :create
   end
 
-  # Reconciliation: any account we previously created that's no longer in
-  # ftp_accounts (e.g. its AccountKey was deleted in redborder-webui) gets
-  # its system user removed, so access is actually revoked rather than just
-  # unused client-side.
-  previously_managed = ::File.exist?(MANAGED_FTP_ACCOUNTS_FILE) ? JSON.parse(::File.read(MANAGED_FTP_ACCOUNTS_FILE)) : []
-  stale_users = previously_managed - ftp_accounts.keys
-
-  stale_users.each do |username|
-    execute "delete_ftp_backup_user_#{username}" do
-      command "/usr/sbin/userdel #{Shellwords.escape(username)}"
-      ignore_failure true
-      only_if "getent passwd #{Shellwords.escape(username)}"
-    end
-  end
-
-  ftp_accounts.each do |username, password|
-    # vsftpd does an initial chdir() into the account's real home directory
-    # as part of login, before it ever applies local_root/chroot below --
-    # if that path doesn't exist on disk, login fails immediately with
-    # "500 OOPS: cannot change directory:<home>", regardless of local_root.
-    # Point home at ftp_upload_dir itself (already guaranteed to exist,
-    # see the directory resource below) instead of creating an unused
-    # /home/<username> that plain useradd -r never actually creates.
-    user username do
-      gid ftp_group
-      system true
-      shell '/sbin/nologin'
-      home ftp_upload_dir
-      manage_home false
+  # One-time migration cleanup: this cookbook used to create/track a
+  # persistent system account per passwords/ftp data-bag entry (see git
+  # history). That mechanism is gone -- nothing renews or re-tracks these
+  # anymore, so anything still listed here is permanently stale.
+  if ::File.exist?(MANAGED_FTP_ACCOUNTS_FILE)
+    JSON.parse(::File.read(MANAGED_FTP_ACCOUNTS_FILE)).each do |username|
+      execute "delete_legacy_ftp_backup_user_#{username}" do
+        command "/usr/sbin/userdel #{Shellwords.escape(username)}"
+        ignore_failure true
+        only_if "getent passwd #{Shellwords.escape(username)}"
+      end
     end
 
-    # password comes from the "passwords"/"ftp" data bag's accounts map:
-    # build the chpasswd input with Shellwords rather than embedding it
-    # inside a quoted shell string, since a password containing a "'"
-    # would otherwise break out of the quoting.
-    execute "set_ftp_backup_user_password_#{username}" do
-      command "echo #{Shellwords.escape("#{username}:#{password}")} | chpasswd"
-      sensitive true
-      not_if { password.nil? || password.to_s.empty? }
+    file MANAGED_FTP_ACCOUNTS_FILE do
+      action :delete
     end
-  end
-
-  file MANAGED_FTP_ACCOUNTS_FILE do
-    content ftp_accounts.keys.to_json
-    owner 'root'
-    group 'root'
-    mode '0600'
   end
 
   # vsftpd refuses to chroot a user into a directory that user can write
@@ -126,7 +103,8 @@ action :add_ftp do
     action [:start, :enable]
   end
 
-  Chef::Log.info("FTP backup-transfer server has been configured with #{ftp_accounts.size} account(s)")
+  Chef::Log.info('FTP backup-transfer server has been configured ' \
+                 '(accounts are provisioned per-job by redborder-webui, not Chef)')
 end
 
 action :remove_ftp do

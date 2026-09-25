@@ -26,15 +26,16 @@ running/startup config here, then reads it back as an FTP client.
 
 ## Usage
 
-Provides the `vsftpd_config` resource, consumed by `rb-manager::configure`.
-`ftp_accounts` is a `{username => password}` map -- one vsftpd system account is
-created per entry, all chrooted into the same upload directory. In redborder,
-this comes from every `transfer_ftp` AccountKey in redborder-webui, synced to
-the `passwords`/`ftp` data bag's `accounts` field.
+Provides the `vsftpd_config` resource, consumed by `rb-manager::configure`. It sets up
+the persistent scaffolding only (package, group, chroot directories, `vsftpd.conf`,
+service) -- FTP accounts themselves are not Chef-managed. redborder-webui provisions a
+short-lived Linux account directly over SSH for each individual backup/rollback job and
+deletes it right after, since a Chef change only takes effect on the next chef-client
+convergence, far too slow for a single job. Any such account must be created into
+`ftp_group`/`ftp_upload_dir` below to work.
 
 ```ruby
 vsftpd_config 'Configure FTP backup transfer' do
-  ftp_accounts ftp_secrets['accounts'] || {}
   action(manager_services['ftp'] ? :add_ftp : :remove_ftp)
 end
 ```
