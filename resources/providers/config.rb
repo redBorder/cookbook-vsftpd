@@ -9,14 +9,10 @@ require 'shellwords'
 # device pushes its running/startup config here, and redborder-webui reads
 # it back as an FTP client.
 #
-# Only the persistent scaffolding lives here (package, group, chroot
-# directories, vsftpd.conf, service) -- the FTP accounts themselves are
-# NOT Chef-managed. redborder-webui provisions a short-lived Linux account
-# per backup/rollback job directly over SSH and deletes it right after
-# (see Redborder::EphemeralFtpAccount), since a Chef data-bag change only
-# takes effect on this manager's next chef-client convergence -- minutes
-# away, far too slow for a single job's ~20s window. Any such account
-# must still land in ftp_group/ftp_upload_dir below to work.
+# Only the persistent scaffolding lives here -- FTP accounts are
+# provisioned per-job over SSH by redborder-webui's
+# Redborder::EphemeralFtpAccount, not Chef (too slow for a single job's
+# window). Any such account must land in ftp_group/ftp_upload_dir below.
 
 MANAGED_FTP_ACCOUNTS_FILE = '/etc/vsftpd/rb_backup_accounts.json'.freeze
 
@@ -41,10 +37,8 @@ action :add_ftp do
     action :create
   end
 
-  # One-time migration cleanup: this cookbook used to create/track a
-  # persistent system account per passwords/ftp data-bag entry (see git
-  # history). That mechanism is gone -- nothing renews or re-tracks these
-  # anymore, so anything still listed here is permanently stale.
+  # One-time migration cleanup: accounts this cookbook used to create/track
+  # from the old passwords/ftp data bag are permanently stale now.
   if ::File.exist?(MANAGED_FTP_ACCOUNTS_FILE)
     JSON.parse(::File.read(MANAGED_FTP_ACCOUNTS_FILE)).each do |username|
       execute "delete_legacy_ftp_backup_user_#{username}" do
