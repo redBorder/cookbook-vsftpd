@@ -28,8 +28,9 @@ running/startup config here, then reads it back as an FTP client.
 
 Provides the `vsftpd_config` resource, consumed by `rb-manager::configure`. It sets up
 the persistent scaffolding only (package, group, chroot directories, `vsftpd.conf`,
-service) -- FTP accounts are provisioned per-job over SSH by redborder-webui instead,
-and must be created into `ftp_group`/`ftp_upload_dir` below to work.
+service, PAM service restricted to `ftp_group`, and a cron job that removes orphaned
+accounts) -- FTP accounts are provisioned per-job over SSH by redborder-webui instead,
+each in `ftp_group` with its own chroot at `<ftp_upload_dir>/incoming/<user>`.
 
 ```ruby
 vsftpd_config 'Configure FTP backup transfer' do

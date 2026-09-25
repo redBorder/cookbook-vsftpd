@@ -1,0 +1,40 @@
+#!/bin/bash
+# This file is managed by Chef (cookbook-vsftpd).
+# Manual changes will be overwritten on the next chef-client run.
+#
+# Removes ephemeral FTP accounts redborder-webui failed to delete itself
+# (e.g. its job was killed before cleanup), plus their chroot directories.
+# redborder-webui stamps "created=<epoch>" in each account's GECOS field;
+# accounts without it predate that and are always treated as stale.
+#
+# Usage: rb_clean_ephemeral_ftp_accounts.sh [max_age_seconds]
+
+MAX_AGE=${1:-<%= @max_age %>}
+FTP_GROUP='<%= @ftp_group %>'
+ACCOUNTS_DIR='<%= @accounts_dir %>'
+
+gid=$(getent group "$FTP_GROUP" | cut -d: -f3)
+[ -n "$gid" ] || exit 0
+now=$(date +%s)
+
+while IFS=: read -r user _ _ ugid gecos _; do
+  [ "$ugid" = "$gid" ] || continue
+  [[ "$user" == ftp-* ]] || continue
+
+  created=$(sed -n 's/.*created=\([0-9]\+\).*/\1/p' <<< "$gecos")
+  if [ -n "$created" ] && [ $((now - created)) -lt "$MAX_AGE" ]; then
+    continue
+  fi
+
+  # userdel refuses while a (hung) vsftpd session still runs as the user.
+  pkill -KILL -u "$user" 2>/dev/null
+  if userdel "$user"; then
+    logger -t rb_clean_ephemeral_ftp_accounts "Deleted stale ephemeral FTP account $user"
+  fi
+done < /etc/passwd
+
+for dir in "$ACCOUNTS_DIR"/ftp-*/; do
+  [ -d "$dir" ] || continue
+  user=$(basename "$dir")
+  getent passwd "$user" > /dev/null || rm -rf -- "$dir"
+done

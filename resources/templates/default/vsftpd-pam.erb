@@ -1,0 +1,14 @@
+#%PAM-1.0
+# This file is managed by Chef (cookbook-vsftpd).
+# Manual changes will be overwritten on the next chef-client run.
+#
+# Like the package's /etc/pam.d/vsftpd, minus pam_shells (the ephemeral
+# accounts use /sbin/nologin), plus: only <%= @ftp_group %> members may log in.
+auth       required     pam_listfile.so item=user sense=deny file=/etc/vsftpd/ftpusers onerr=succeed
+auth       required     pam_succeed_if.so quiet user ingroup <%= @ftp_group %>
+auth       include      password-auth
+account    required     pam_succeed_if.so quiet user ingroup <%= @ftp_group %>
+account    include      password-auth
+session    optional     pam_keyinit.so force revoke
+session    required     pam_loginuid.so
+session    include      password-auth

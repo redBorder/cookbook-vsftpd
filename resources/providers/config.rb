@@ -12,9 +12,15 @@ require 'shellwords'
 # Only the persistent scaffolding lives here -- FTP accounts are
 # provisioned per-job over SSH by redborder-webui's
 # Redborder::EphemeralFtpAccount, not Chef (too slow for a single job's
-# window). Any such account must land in ftp_group/ftp_upload_dir below.
+# window). Any such account must be in ftp_group, with its own chroot at
+# ftp_upload_dir/incoming/<user> (see below).
 
 MANAGED_FTP_ACCOUNTS_FILE = '/etc/vsftpd/rb_backup_accounts.json'.freeze
+PAM_SERVICE_NAME = 'vsftpd-rb-backup'.freeze
+CLEANUP_SCRIPT = '/usr/lib/redborder/bin/rb_clean_ephemeral_ftp_accounts.sh'.freeze
+# Orphaned accounts (job crashed before its own cleanup) older than this
+# are removed; a real job only needs its account for ~20s.
+CLEANUP_MAX_AGE_SECONDS = 3600
 
 action :add_ftp do
   ftp_group = new_resource.ftp_group
@@ -24,17 +30,20 @@ action :add_ftp do
     action :install
   end
 
-  # vsftpd's default PAM stack (auth required pam_shells.so) rejects any
-  # login whose shell isn't listed in /etc/shells, even with the right
-  # password. /sbin/nologin still fully blocks interactive/SSH access --
-  # it just also needs to be recognized here for PAM's FTP auth to pass.
-  execute 'allow nologin shell for FTP-only accounts' do
-    command 'echo /sbin/nologin >> /etc/shells'
-    not_if 'grep -qx /sbin/nologin /etc/shells'
-  end
-
   group ftp_group do
     action :create
+  end
+
+  # Only ftp_group members (redborder-webui's ephemeral accounts) may log in
+  # over FTP -- not every local account with a password, as with the
+  # package's stock /etc/pam.d/vsftpd.
+  template "/etc/pam.d/#{PAM_SERVICE_NAME}" do
+    source 'vsftpd-pam.erb'
+    owner 'root'
+    group 'root'
+    mode '0644'
+    cookbook 'vsftpd'
+    variables(ftp_group: ftp_group)
   end
 
   # One-time migration cleanup: accounts this cookbook used to create/track
@@ -53,10 +62,12 @@ action :add_ftp do
     end
   end
 
-  # vsftpd refuses to chroot a user into a directory that user can write
-  # to, so the chroot root stays root-owned and uploads land in a writable
-  # subdirectory underneath it, shared (via ftp_group, setgid) across every
-  # account so files stay accessible regardless of which account wrote them.
+  # Each account is chrooted into its own incoming/<user> (root-owned, as
+  # vsftpd requires) with a writable incoming/<user>/incoming underneath,
+  # both created by redborder-webui -- so one job's account can't see or
+  # touch another's files. Kept under incoming/ so cookbook-rb-selinux's
+  # public_content_rw_t fcontext covers them. ftp_group only gets traverse
+  # here, not listing.
   directory ftp_upload_dir do
     owner 'root'
     group 'root'
@@ -67,8 +78,28 @@ action :add_ftp do
   directory "#{ftp_upload_dir}/incoming" do
     owner 'root'
     group ftp_group
-    mode '2770'
+    mode '0710'
     recursive true
+  end
+
+  template CLEANUP_SCRIPT do
+    source 'rb_clean_ephemeral_ftp_accounts.sh.erb'
+    owner 'root'
+    group 'root'
+    mode '0750'
+    cookbook 'vsftpd'
+    variables(
+      ftp_group: ftp_group,
+      accounts_dir: "#{ftp_upload_dir}/incoming",
+      max_age: CLEANUP_MAX_AGE_SECONDS
+    )
+  end
+
+  cron_d 'clean_ephemeral_ftp_accounts' do
+    action :create
+    minute '*/10'
+    ignore_failure true
+    command CLEANUP_SCRIPT
   end
 
   # SELinux port labeling and fcontext for this directory (public_content_t
@@ -85,7 +116,8 @@ action :add_ftp do
       port: new_resource.ftp_port,
       pasv_min_port: new_resource.ftp_pasv_min_port,
       pasv_max_port: new_resource.ftp_pasv_max_port,
-      chroot_dir: ftp_upload_dir
+      accounts_dir: "#{ftp_upload_dir}/incoming",
+      pam_service_name: PAM_SERVICE_NAME
     )
     notifies :restart, 'service[vsftpd]', :delayed
   end
@@ -113,6 +145,26 @@ action :remove_ftp do
   end
 
   file '/etc/vsftpd/vsftpd.conf' do
+    action :delete
+  end
+
+  cron_d 'clean_ephemeral_ftp_accounts' do
+    action :delete
+  end
+
+  # Max age 0: every remaining ephemeral account goes, since ftp_group
+  # can't be removed below while it's still some account's primary group.
+  execute 'delete all ephemeral ftp accounts' do
+    command "#{CLEANUP_SCRIPT} 0"
+    ignore_failure true
+    only_if { ::File.exist?(CLEANUP_SCRIPT) }
+  end
+
+  file CLEANUP_SCRIPT do
+    action :delete
+  end
+
+  file "/etc/pam.d/#{PAM_SERVICE_NAME}" do
     action :delete
   end
 

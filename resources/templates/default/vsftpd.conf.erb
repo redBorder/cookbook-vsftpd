@@ -1,4 +1,4 @@
-# This file is managed by Chef (cookbook-rb-backup-transfer).
+# This file is managed by Chef (cookbook-vsftpd).
 # Manual changes will be overwritten on the next chef-client run.
 
 listen=YES
@@ -8,15 +8,16 @@ anonymous_enable=NO
 local_enable=YES
 write_enable=YES
 
-# vsftpd's compiled-in default PAM service name on this build is "ftp", not
-# "vsftpd" -- since /etc/pam.d/ftp doesn't exist, PAM silently fell back to
-# /etc/pam.d/other (pam_deny.so), rejecting every login regardless of
-# password. Point it explicitly at /etc/pam.d/vsftpd (shipped by the vsftpd
-# package itself) instead of relying on that default.
-pam_service_name=vsftpd
+# Set explicitly: the compiled-in default ("ftp") has no /etc/pam.d file and
+# falls back to pam_deny. This Chef-managed service only admits the ephemeral
+# FTP account group.
+pam_service_name=<%= @pam_service_name %>
 
+# One chroot per account (created by redborder-webui); an account without
+# its own directory can't log in at all.
 chroot_local_user=YES
-local_root=<%= @chroot_dir %>
+user_sub_token=$USER
+local_root=<%= @accounts_dir %>/$USER
 allow_writeable_chroot=NO
 
 pasv_enable=YES
