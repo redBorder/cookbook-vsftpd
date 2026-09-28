@@ -1,6 +1,11 @@
 cookbook-vsftpd CHANGELOG
 ===============
 
+## 0.0.3
+
+  - manegron
+    - [0bb0562] Add sftp
+
 ## 0.0.2
 
   - manegron
