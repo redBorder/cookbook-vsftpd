@@ -1,0 +1,18 @@
+# This file is managed by Chef (cookbook-vsftpd).
+# Manual changes will be overwritten on the next chef-client run.
+#
+# SFTP transfer target for redborder-webui's BackupPolicy (transfer_method
+# 'sftp'): the same ephemeral <%= @ftp_group %> accounts and per-account
+# chroots vsftpd uses, restricted to SFTP only. symlink/hardlink requests
+# are refused so an account can't point its staged file somewhere else.
+Match Group <%= @ftp_group %>
+    ChrootDirectory <%= @accounts_dir %>/%u
+    ForceCommand internal-sftp -d / -u 0077 -P symlink,hardlink@openssh.com
+    PasswordAuthentication yes
+    PubkeyAuthentication no
+    AllowTcpForwarding no
+    AllowStreamLocalForwarding no
+    AllowAgentForwarding no
+    X11Forwarding no
+    PermitTunnel no
+    PermitTTY no

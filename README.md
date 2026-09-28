@@ -14,7 +14,9 @@
 
 Chef cookbook to install and configure vsftpd (FTP) as a config-backup transfer target in
 redborder environments. redborder-webui's BackupPolicy feature pushes a network device's
-running/startup config here, then reads it back as an FTP client.
+running/startup config here, then reads it back as an FTP client. The same accounts are
+also served over SFTP by the system sshd (`/etc/ssh/sshd_config.d/10-rb-backup-sftp.conf`,
+a `Match Group` block: chrooted, SFTP only).
 
 ### Platforms
 

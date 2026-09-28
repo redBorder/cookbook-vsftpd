@@ -1,5 +1,6 @@
 require 'json'
 require 'shellwords'
+require 'tempfile'
 
 # Cookbook:: vsftpd
 # Provider:: config
@@ -7,7 +8,9 @@ require 'shellwords'
 # Installs vsftpd as the config-backup transfer target for
 # redborder-webui's BackupPolicy (transfer_method: 'ftp'): a network
 # device pushes its running/startup config here, and redborder-webui reads
-# it back as an FTP client.
+# it back as an FTP client. The same accounts and chroots are also served
+# over SFTP (transfer_method: 'sftp') by the system sshd, via a Match Group
+# drop-in.
 #
 # Only the persistent scaffolding lives here -- FTP accounts are
 # provisioned per-job over SSH by redborder-webui's
@@ -21,6 +24,7 @@ CLEANUP_SCRIPT = '/usr/lib/redborder/bin/rb_clean_ephemeral_ftp_accounts.sh'.fre
 # Orphaned accounts (job crashed before its own cleanup) older than this
 # are removed; a real job only needs its account for ~20s.
 CLEANUP_MAX_AGE_SECONDS = 3600
+SSHD_SFTP_CONFIG = '/etc/ssh/sshd_config.d/10-rb-backup-sftp.conf'.freeze
 
 action :add_ftp do
   ftp_group = new_resource.ftp_group
@@ -129,6 +133,33 @@ action :add_ftp do
     action [:start, :enable]
   end
 
+  service 'sshd' do
+    supports reload: true
+    action :nothing
+  end
+
+  # Checked with sshd -t before it's put in place: a broken drop-in would
+  # otherwise only surface on sshd's next restart, taking admin SSH with it.
+  template SSHD_SFTP_CONFIG do
+    source 'rb-backup-sftp.conf.erb'
+    owner 'root'
+    group 'root'
+    mode '0600'
+    cookbook 'vsftpd'
+    variables(
+      ftp_group: ftp_group,
+      accounts_dir: "#{ftp_upload_dir}/incoming"
+    )
+    verify do |path|
+      Tempfile.create('sshd_config') do |wrapper|
+        wrapper.write("Include #{path}\nInclude /etc/ssh/sshd_config\n")
+        wrapper.flush
+        system('/usr/sbin/sshd', '-t', '-f', wrapper.path)
+      end
+    end
+    notifies :reload, 'service[sshd]', :delayed
+  end
+
   Chef::Log.info('FTP backup-transfer server has been configured ' \
                  '(accounts are provisioned per-job by redborder-webui, not Chef)')
 end
@@ -166,6 +197,16 @@ action :remove_ftp do
 
   file "/etc/pam.d/#{PAM_SERVICE_NAME}" do
     action :delete
+  end
+
+  service 'sshd' do
+    supports reload: true
+    action :nothing
+  end
+
+  file SSHD_SFTP_CONFIG do
+    action :delete
+    notifies :reload, 'service[sshd]', :delayed
   end
 
   directory ftp_upload_dir do
