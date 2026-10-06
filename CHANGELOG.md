@@ -1,6 +1,11 @@
 cookbook-vsftpd CHANGELOG
 ===============
 
+## 0.0.5
+
+  - manegron
+    - [943ba29] Adapt cron clean job
+
 ## 0.0.4
 
   - manegron
