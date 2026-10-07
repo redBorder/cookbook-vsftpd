@@ -1,0 +1,95 @@
+#!/bin/bash
+# This file is managed by Chef (cookbook-vsftpd).
+# Manual changes will be overwritten on the next chef-client run.
+#
+# Manages redborder-webui's ephemeral FTP/SFTP backup accounts locally, for
+# nodes redborder-webui can't reach over SSH to do it itself (a client proxy):
+# redborder-satellite runs it on the hub's behalf. Same account layout as
+# redborder-webui's Redborder::EphemeralFtpAccount: a nologin account in
+# <%= @ftp_group %>, chrooted into its own root-owned <%= @accounts_dir %>/<user>
+# with a private writable incoming/ underneath, expiring after 2 days and
+# stamped created=<epoch> for rb_clean_ephemeral_ftp_accounts.sh.
+#
+# Usage:
+#   rb_ephemeral_ftp_account.sh create              prints "<username> <password>"
+#   rb_ephemeral_ftp_account.sh delete <username>
+#   rb_ephemeral_ftp_account.sh read <username> <file>
+#       prints <file> from the account's incoming/, gzipped and base64-encoded
+#   rb_ephemeral_ftp_account.sh write <username> <file>
+#       stores stdin (gzipped and base64-encoded) as <file> in incoming/
+#
+# Files are read and written as the account itself (runuser), so a file the
+# device controls can never make this touch anything that account couldn't.
+
+set -o pipefail
+
+FTP_GROUP='<%= @ftp_group %>'
+ACCOUNTS_DIR='<%= @accounts_dir %>'
+USERNAME_REGEX='^ftp-[0-9a-f]{20}$'
+FILENAME_REGEX='^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+PASSWORD_LENGTH=24
+
+die() {
+  echo "$*" >&2
+  exit 1
+}
+
+check_username() {
+  [[ "$1" =~ $USERNAME_REGEX ]] || die "Invalid ephemeral FTP account name: $1"
+}
+
+check_account() {
+  check_username "$1"
+  [ "$(id -gn -- "$1" 2>/dev/null)" = "$FTP_GROUP" ] || die "No ephemeral FTP account $1"
+}
+
+check_filename() {
+  [[ "$1" =~ $FILENAME_REGEX ]] || die "Invalid file name: $1"
+}
+
+create_account() {
+  local user password home
+  user="ftp-$(od -An -N10 -tx1 /dev/urandom | tr -d ' \n')"
+  password=$(head -c 1024 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c "$PASSWORD_LENGTH")
+  [ "${#password}" -eq "$PASSWORD_LENGTH" ] || die 'Could not generate a password'
+  home="$ACCOUNTS_DIR/$user"
+
+  # The expiry is set with chage: useradd -r silently ignores -e.
+  useradd -r -g "$FTP_GROUP" -s /sbin/nologin -d "$home" -M -c "created=$(date +%s)" "$user" ||
+    die "Could not create account $user"
+  if ! chage -E "$(date -d '+2 days' +%F)" "$user" ||
+     ! install -d -o root -g root -m 0755 "$home" ||
+     ! install -d -o "$user" -g "$FTP_GROUP" -m 0700 "$home/incoming" ||
+     ! echo "$user:$password" | chpasswd; then
+    userdel "$user"
+    rm -rf -- "$home"
+    die "Could not set up account $user"
+  fi
+
+  echo "$user $password"
+}
+
+delete_account() {
+  check_username "$1"
+  userdel "$1" && rm -rf -- "${ACCOUNTS_DIR:?}/$1"
+}
+
+read_file() {
+  check_account "$1"
+  check_filename "$2"
+  runuser -u "$1" -- cat -- "$ACCOUNTS_DIR/$1/incoming/$2" | gzip -c | base64 -w0
+}
+
+write_file() {
+  check_account "$1"
+  check_filename "$2"
+  base64 -d | gunzip -c | runuser -u "$1" -- tee -- "$ACCOUNTS_DIR/$1/incoming/$2" > /dev/null
+}
+
+case "$1" in
+  create) create_account ;;
+  delete) delete_account "$2" ;;
+  read) read_file "$2" "$3" ;;
+  write) write_file "$2" "$3" ;;
+  *) die "Usage: $0 create | delete <username> | read <username> <file> | write <username> <file>" ;;
+esac
