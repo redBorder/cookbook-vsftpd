@@ -21,6 +21,9 @@ require 'tempfile'
 MANAGED_FTP_ACCOUNTS_FILE = '/etc/vsftpd/rb_backup_accounts.json'.freeze
 PAM_SERVICE_NAME = 'vsftpd-rb-backup'.freeze
 CLEANUP_SCRIPT = '/usr/lib/redborder/bin/rb_clean_ephemeral_ftp_accounts.sh'.freeze
+# Account management for nodes redborder-webui can't SSH into (client
+# proxies), run by redborder-satellite (see rb-hub-satellite's ftp_backup).
+ACCOUNT_SCRIPT = '/usr/lib/redborder/bin/rb_ephemeral_ftp_account.sh'.freeze
 # Orphaned accounts (job crashed before its own cleanup) older than this
 # are removed; a real job only needs its account for ~20s.
 CLEANUP_MAX_AGE_SECONDS = 3600
@@ -96,6 +99,18 @@ action :add_ftp do
       ftp_group: ftp_group,
       accounts_dir: "#{ftp_upload_dir}/incoming",
       max_age: CLEANUP_MAX_AGE_SECONDS
+    )
+  end
+
+  template ACCOUNT_SCRIPT do
+    source 'rb_ephemeral_ftp_account.sh.erb'
+    owner 'root'
+    group 'root'
+    mode '0750'
+    cookbook 'vsftpd'
+    variables(
+      ftp_group: ftp_group,
+      accounts_dir: "#{ftp_upload_dir}/incoming"
     )
   end
 
@@ -192,6 +207,10 @@ action :remove_ftp do
   end
 
   file CLEANUP_SCRIPT do
+    action :delete
+  end
+
+  file ACCOUNT_SCRIPT do
     action :delete
   end
 
