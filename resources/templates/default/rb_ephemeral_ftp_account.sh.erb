@@ -27,7 +27,11 @@ FTP_GROUP='<%= @ftp_group %>'
 ACCOUNTS_DIR='<%= @accounts_dir %>'
 USERNAME_REGEX='^ftp-[0-9a-f]{20}$'
 FILENAME_REGEX='^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
-PASSWORD_LENGTH=24
+# Cisco IOS silently truncates the password of an ftp:// URL in "copy" to
+# 15 characters (seen on a Catalyst: a 24-char password arrived as its first
+# 15 and the login failed). 15 alphanumerics are still ~89 bits, plenty for an
+# account that lives for one job.
+PASSWORD_LENGTH=15
 
 die() {
   echo "$*" >&2
