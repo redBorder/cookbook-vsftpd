@@ -1,6 +1,17 @@
 cookbook-vsftpd CHANGELOG
 ===============
 
+## 1.0.0
+
+  - Miguel Negrón
+    - [3ddcd08] Merge pull request #1 from redBorder/feature/#26715_make_backup_policy_compatible_with_proxies
+  - manegron
+    - [3ddcd08] Merge pull request #1 from redBorder/feature/#26715_make_backup_policy_compatible_with_proxies
+    - [a0c4d85] Add PASSWORD_LENGTH
+  - Juan Soto
+    - [371f202] Install the ephemeral FTP account script alongside vsftpd
+    - [cc41416] Add script to manage ephemeral FTP backup accounts locally on nodes webui can't SSH into
+
 ## 0.0.5
 
   - manegron
