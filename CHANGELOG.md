@@ -1,6 +1,13 @@
 cookbook-vsftpd CHANGELOG
 ===============
 
+## 1.0.1
+
+  - Miguel Negrón
+    - [cf6b12e] Merge pull request #2 from redBorder/feature/sbom
+  - manegron
+    - [cf6b12e] Generate the SBOM and the vulnerability report of each release
+
 ## 1.0.0
 
   - Miguel Negrón
