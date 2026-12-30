@@ -1,6 +1,13 @@
 cookbook-vsftpd CHANGELOG
 ===============
 
+## 1.0.2
+
+  - Miguel Negrón
+    - [8a5edb0] Merge pull request #3 from redBorder/improvement/#27985_pin_ci_tools
+  - manegron
+    - [d281d3f] Pin the CI tools and restrict the workflow token
+
 ## 1.0.1
 
   - Miguel Negrón
