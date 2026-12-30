@@ -1,6 +1,13 @@
 cookbook-vsftpd CHANGELOG
 ===============
 
+## 1.0.4
+
+  - Miguel Negrón
+    - [5b0cf96] Merge pull request #8 from redBorder/improvement/#28026_cookbook_sbom_deps
+  - manegron
+    - [d5097bd] Add the cookbook dependencies and the installed packages to the SBOM
+
 ## 1.0.3
 
   - Miguel Negrón
